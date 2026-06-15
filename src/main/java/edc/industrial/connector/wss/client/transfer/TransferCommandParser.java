@@ -36,6 +36,7 @@ public class TransferCommandParser {
                 case "opcua_read_request" -> parseOpcUaReadRequest(root);
                 case "suspend_transfer"   -> parseSimpleCommand(root, TransferCommand.Type.SUSPEND_TRANSFER);
                 case "terminate_transfer" -> parseSimpleCommand(root, TransferCommand.Type.TERMINATE_TRANSFER);
+                case "terminate_ack" -> parseSimpleCommand(root, TransferCommand.Type.TERMINATE_ACK);
                 default -> {
                     if (!IGNORED_TYPES.contains(type.toLowerCase())) {
                         log.debug("Unrecognised message type: {}", type);

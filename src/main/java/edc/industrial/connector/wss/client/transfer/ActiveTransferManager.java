@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Manages the lifecycle of active OPC-UA → MQTT push tasks on the client side.
@@ -121,17 +122,29 @@ public class ActiveTransferManager {
         log.info("Starting OPC-UA→MQTT push: topic='{}', server='{}', nodes={}, interval={}ms",
                 topic, resolvedServerUrl, nodeIds, intervalMs);
 
+        AtomicReference<TopicPushTask> taskRef = new AtomicReference<>();
+
         ScheduledFuture<?> future = scheduler.scheduleAtFixedRate(() -> {
+            TopicPushTask task = taskRef.get();
+            if (task == null || !task.isActive()) {
+                return;
+            }
+
             try {
                 String payload = readAndFormat(resolvedServerUrl, nodeIds, topic);
-                publisher.publish(topic, payload.getBytes(StandardCharsets.UTF_8), 0);
+                task.publishIfActive(payload.getBytes(StandardCharsets.UTF_8));
                 log.debug("Published to topic '{}'", topic);
             } catch (Exception e) {
-                log.error("Push failed for topic '{}': {}", topic, e.getMessage(), e);
+                if (task.isActive()) {
+                    log.error("Push failed for topic '{}': {}", topic, e.getMessage(), e);
+                } else {
+                    log.debug("Push task for topic '{}' was stopped while execution was in progress", topic);
+                }
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
 
         TopicPushTask task = new TopicPushTask(topic, future, publisher);
+        taskRef.set(task);
         task.addTransferId(transferId);
         topicTasks.put(topic, task);
 
@@ -390,7 +403,9 @@ public class ActiveTransferManager {
         private final String topic;
         private final ScheduledFuture<?> future;
         private final MqttPublisherService publisher;
+        private final Object lifecycleLock = new Object();
         private final java.util.Set<String> transferIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private volatile boolean active = true;
 
         TopicPushTask(String topic, ScheduledFuture<?> future, MqttPublisherService publisher) {
             this.topic = topic;
@@ -402,11 +417,24 @@ public class ActiveTransferManager {
         void removeTransferId(String id) { transferIds.remove(id); }
         boolean hasTransfers() { return !transferIds.isEmpty(); }
         int getTransferCount() { return transferIds.size(); }
-        boolean isRunning() { return !future.isCancelled() && !future.isDone(); }
+        boolean isActive() { return active; }
+        boolean isRunning() { return active && !future.isCancelled() && !future.isDone(); }
+
+        void publishIfActive(byte[] payload) throws Exception {
+            synchronized (lifecycleLock) {
+                if (!active) {
+                    return;
+                }
+                publisher.publish(topic, payload, 0);
+            }
+        }
 
         void cancel() {
-            future.cancel(true);
-            publisher.close();
+            synchronized (lifecycleLock) {
+                active = false;
+                future.cancel(true);
+                publisher.close();
+            }
         }
     }
 }

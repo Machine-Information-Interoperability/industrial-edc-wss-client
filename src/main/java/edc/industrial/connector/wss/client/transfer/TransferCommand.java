@@ -14,6 +14,8 @@ public class TransferCommand {
         SUSPEND_TRANSFER,
         /** Terminate and remove an active transfer. */
         TERMINATE_TRANSFER,
+        /** Acknowledge transfer termination. */
+        TERMINATE_ACK,
         /** Unknown / unsupported message type. */
         UNKNOWN
     }

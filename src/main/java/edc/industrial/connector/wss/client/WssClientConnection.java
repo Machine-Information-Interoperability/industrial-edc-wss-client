@@ -164,17 +164,17 @@ public class WssClientConnection {
             case OPCUA_READ_REQUEST -> {
                 log.info("Handling OPCUA_READ_REQUEST for transfer {}", cmd.getTransferId());
                 transferManager.startTransfer(cmd);
-                sendAck(cmd.getTransferId(), "started");
             }
             case SUSPEND_TRANSFER -> {
                 log.info("Handling SUSPEND_TRANSFER for transfer {}", cmd.getTransferId());
                 transferManager.suspendTransfer(cmd.getTransferId());
-                sendAck(cmd.getTransferId(), "suspended");
             }
             case TERMINATE_TRANSFER -> {
                 log.info("Handling TERMINATE_TRANSFER for transfer {}", cmd.getTransferId());
                 transferManager.terminateTransfer(cmd.getTransferId());
-                sendAck(cmd.getTransferId(), "terminated");
+            }
+            case TERMINATE_ACK -> {
+                log.info("Handling TERMINATE_ACK for transfer {}", cmd.getTransferId());
             }
             case UNKNOWN -> {
                 try {
@@ -185,14 +185,6 @@ public class WssClientConnection {
                 } catch (Exception ignored) { }
             }
         }
-    }
-
-    private void sendAck(String transferId, String status) {
-        if (wsClient == null || !wsClient.isOpen()) return;
-        String ack = String.format(
-                "{\"type\":\"transfer_ack\",\"transferId\":\"%s\",\"status\":\"%s\",\"clientId\":\"%s\",\"timestamp\":\"%s\"}",
-                transferId, status, config.getClientId(), Instant.now());
-        wsClient.send(ack);
     }
 
     // ---- Inner WebSocket client implementation -------------------------------------
